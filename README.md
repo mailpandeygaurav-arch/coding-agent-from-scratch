@@ -29,6 +29,23 @@ python -m agent rewind --repo examples/buggy_shop                     # undo eve
 
 Any LiteLLM model works: set `AGENT_MODEL` (Groq, OpenAI, Anthropic, Ollama, vLLM).
 
+## What happened on a real model
+
+Groq `gpt-oss-120b`, the `make smoke` run: the model ran the tests first, searched, read the code and the test,
+fixed the bug in one edit, and the harness re-ran the tests to verify. **7 turns, about 8,900 tokens, $0.0016.**
+The tests folder was not touched.
+
+It took four live runs. The first three failed, each in a different way, and each one became a fix and a test:
+
+| Run | What went wrong | What the harness does now |
+|---|---|---|
+| 1 | The model invented tool arguments (`search(path=...)`, `read_file(line_start=...)`), then hit Groq's tokens-per-minute limit | Optional `path` and line ranges; errors list the valid arguments; waits and retries on rate limits |
+| 2 | Groq rejected the call before it reached the agent: line numbers were declared as text, the model sent numbers | Typed parameters; a rejected tool call goes back to the model with the error |
+| 3 | Groq could not parse the model's reply (`failed_generation`) | Treated as a hiccup: the model is told and tries again |
+| 4 | Passed | |
+
+The offline fake model never showed any of these. Only a real model did.
+
 ## Each box in the diagram, in code
 
 | Feature | What it really is | Code |
