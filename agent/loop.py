@@ -138,8 +138,10 @@ class Agent:
             return self._research(args.get("question", ""))
         except ToolError as e:
             return f"ERROR: {e}"
-        except TypeError as e:
-            return f"ERROR: bad arguments for {name}: {e}"
+        except TypeError:
+            spec = next(t["function"]["parameters"] for t in tool_specs({name}))
+            return (f"ERROR: bad arguments for {name}: {sorted(args)}. "
+                    f"Valid arguments: {list(spec['properties'])}, required: {spec['required']}")
 
     def _research(self, question: str) -> str:
         """A sub-agent with its own context and read-only tools. Only its summary comes back."""

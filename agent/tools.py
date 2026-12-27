@@ -38,16 +38,17 @@ class Workspace:
                  and not any(part.startswith(".") or part == "__pycache__" for part in p.relative_to(self.root).parts)]
         return "\n".join(files[:200]) or "(no files)"
 
-    def read_file(self, path: str) -> str:
+    def read_file(self, path: str, line_start: int | str | None = None, line_end: int | str | None = None) -> str:
         p = self.path(path)
         if not p.is_file():
             raise ToolError(f"no such file: {path}")
         lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
-        return "\n".join(f"{i + 1:4} {line}" for i, line in enumerate(lines))[:MAX_OUT * 2]
+        lo, hi = int(line_start or 1), int(line_end or len(lines))
+        return "\n".join(f"{i:4} {lines[i - 1]}" for i in range(max(lo, 1), min(hi, len(lines)) + 1))[:MAX_OUT * 2]
 
-    def search(self, pattern: str) -> str:
+    def search(self, pattern: str, path: str = ".") -> str:
         hits = []
-        for p in sorted(self.root.rglob("*")):
+        for p in sorted(self.path(path or ".").rglob("*")):
             rel = p.relative_to(self.root)
             if not p.is_file() or any(part.startswith(".") or part == "__pycache__" for part in rel.parts):
                 continue
@@ -91,8 +92,9 @@ class Workspace:
 
 SPECS = [
     ("list_files", "List files in the workspace.", {"path": "folder, default ."}, []),
-    ("read_file", "Read a file, with line numbers.", {"path": "file path"}, ["path"]),
-    ("search", "Find lines containing some text, across the workspace.", {"pattern": "text to find"}, ["pattern"]),
+    ("read_file", "Read a file, with line numbers. Optionally only some lines.",
+     {"path": "file path", "line_start": "first line (optional)", "line_end": "last line (optional)"}, ["path"]),
+    ("search", "Find lines containing some text.", {"pattern": "text to find", "path": "folder to search (optional)"}, ["pattern"]),
     ("edit_file", "Replace exact text in a file. 'old' must appear exactly once.",
      {"path": "file path", "old": "exact text to replace", "new": "replacement text"}, ["path", "old", "new"]),
     ("write_file", "Create or overwrite a file.", {"path": "file path", "content": "full file content"}, ["path", "content"]),

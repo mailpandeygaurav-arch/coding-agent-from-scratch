@@ -32,3 +32,24 @@ def test_plain_answer(monkeypatch):
 def test_cost():
     assert cost("groq/openai/gpt-oss-120b", (1_000_000, 1_000_000)) == pytest.approx(0.75)
     assert cost("unknown", (10, 10)) == 0
+
+
+def test_rate_limit_waits_then_retries(monkeypatch):
+    calls, slept = [], []
+
+    def flaky(**kw):
+        calls.append(1)
+        if len(calls) < 3:
+            raise litellm.RateLimitError("Rate limit reached. Please try again in 5.055s.", "groq", "m")
+        return resp(content="ok")
+    monkeypatch.setattr(litellm, "completion", flaky)
+    out = LiteLLMClient("m", sleep=slept.append).complete([], [])
+    assert out["content"] == "ok" and len(calls) == 3 and slept == [pytest.approx(6.055), pytest.approx(6.055)]
+
+
+def test_rate_limit_gives_up_after_retries(monkeypatch):
+    def always(**kw):
+        raise litellm.RateLimitError("Rate limit reached", "groq", "m")
+    monkeypatch.setattr(litellm, "completion", always)
+    with pytest.raises(litellm.RateLimitError):
+        LiteLLMClient("m", retries=2, sleep=lambda s: None).complete([], [])

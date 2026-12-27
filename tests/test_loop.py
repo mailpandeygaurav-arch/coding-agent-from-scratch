@@ -121,7 +121,8 @@ def test_bad_tool_calls_become_errors_not_crashes(repo):
     rec = Recorder(FakeLLM(script))
     Agent(repo, rec).run("x")
     results = [m["content"] for m in rec.seen[-1][0] if m["role"] == "tool"]
-    assert results[0].startswith("ERROR: unknown") and "not valid JSON" in results[1] and "bad arguments" in results[2]
+    assert results[0].startswith("ERROR: unknown") and "not valid JSON" in results[1]
+    assert "Valid arguments: ['path', 'line_start', 'line_end']" in results[2]
 
 
 def test_model_failure_ends_cleanly(repo):

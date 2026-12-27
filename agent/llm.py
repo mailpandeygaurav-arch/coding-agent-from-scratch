@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import time
 import uuid
 
 PRICES = {  # USD per 1M tokens (input, output). Unknown models count as 0.
@@ -76,16 +78,28 @@ class FakeLLM:
 class LiteLLMClient:
     """Real model via LiteLLM. The key comes from .env (GROQ_API_KEY, OPENAI_API_KEY, ...)."""
 
-    def __init__(self, model: str | None = None, timeout: float = 60) -> None:
+    def __init__(self, model: str | None = None, timeout: float = 60, retries: int = 4, sleep=time.sleep) -> None:
         self.model = model or os.getenv("AGENT_MODEL", "groq/openai/gpt-oss-120b")
-        self.timeout = timeout
+        self.timeout, self.retries, self.sleep = timeout, retries, sleep
+        self.waited = 0.0
 
     def complete(self, messages: list[dict], tools: list[dict]) -> dict:
         import litellm
 
         litellm.suppress_debug_info = True
-        r = litellm.completion(model=self.model, messages=messages, tools=tools or None, temperature=0,
-                               timeout=self.timeout, **({"tool_choice": "auto"} if tools else {}))
+        for attempt in range(self.retries + 1):
+            try:
+                r = litellm.completion(model=self.model, messages=messages, tools=tools or None, temperature=0,
+                                       timeout=self.timeout, **({"tool_choice": "auto"} if tools else {}))
+                break
+            except litellm.RateLimitError as e:          # free tiers cap tokens per minute: wait, then retry
+                if attempt == self.retries:
+                    raise
+                m = re.search(r"try again in ([\d.]+)s", str(e))
+                wait = min(float(m.group(1)) + 1 if m else 2 ** (attempt + 1), 30)
+                print(f"  .. rate limited, waiting {wait:.0f}s")
+                self.waited += wait
+                self.sleep(wait)
         msg = r.choices[0].message
         calls = []
         for tc in msg.tool_calls or []:

@@ -58,3 +58,10 @@ def test_tool_specs():
     names = {s["function"]["name"] for s in tool_specs()}
     assert names == {"list_files", "read_file", "search", "edit_file", "write_file", "run_command", "research"}
     assert {s["function"]["name"] for s in tool_specs({"read_file"})} == {"read_file"}
+
+
+def test_optional_args_real_models_use(repo):
+    ws = Workspace(repo)
+    part = ws.read_file("shop/pricing.py", line_start="4", line_end="5").splitlines()
+    assert len(part) == 2 and part[0].startswith("   4 def apply_discount")
+    assert "shop/pricing.py" in ws.search("apply_discount", path="shop") and "tests/" not in ws.search("apply_discount", path="shop")
