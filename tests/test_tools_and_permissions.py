@@ -65,3 +65,8 @@ def test_optional_args_real_models_use(repo):
     part = ws.read_file("shop/pricing.py", line_start="4", line_end="5").splitlines()
     assert len(part) == 2 and part[0].startswith("   4 def apply_discount")
     assert "shop/pricing.py" in ws.search("apply_discount", path="shop") and "tests/" not in ws.search("apply_discount", path="shop")
+
+
+def test_line_numbers_are_typed_as_integers():
+    spec = tool_specs({"read_file"})[0]["function"]["parameters"]["properties"]
+    assert spec["line_start"]["type"] == "integer" and spec["path"]["type"] == "string"

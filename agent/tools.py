@@ -93,7 +93,8 @@ class Workspace:
 SPECS = [
     ("list_files", "List files in the workspace.", {"path": "folder, default ."}, []),
     ("read_file", "Read a file, with line numbers. Optionally only some lines.",
-     {"path": "file path", "line_start": "first line (optional)", "line_end": "last line (optional)"}, ["path"]),
+     {"path": "file path", "line_start": ("first line (optional)", "integer"), "line_end": ("last line (optional)", "integer")},
+     ["path"]),
     ("search", "Find lines containing some text.", {"pattern": "text to find", "path": "folder to search (optional)"}, ["pattern"]),
     ("edit_file", "Replace exact text in a file. 'old' must appear exactly once.",
      {"path": "file path", "old": "exact text to replace", "new": "replacement text"}, ["path", "old", "new"]),
@@ -107,10 +108,16 @@ READ_ONLY = {"list_files", "read_file", "search"}
 WRITES = {"edit_file", "write_file"}
 
 
+def _prop(v: str | tuple[str, str]) -> dict:
+    """'description' means a string; ('description', 'integer') sets the type. Providers like Groq enforce it."""
+    desc, typ = (v, "string") if isinstance(v, str) else v
+    return {"type": typ, "description": desc}
+
+
 def tool_specs(names: set[str] | None = None) -> list[dict]:
     """The tools as function definitions for models with native tool calling."""
     return [{"type": "function", "function": {
         "name": n, "description": d,
         "parameters": {"type": "object", "required": req,
-                       "properties": {k: {"type": "string", "description": v} for k, v in props.items()}}}}
+                       "properties": {k: _prop(v) for k, v in props.items()}}}}
         for n, d, props, req in SPECS if names is None or n in names]

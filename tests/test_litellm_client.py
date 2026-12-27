@@ -53,3 +53,25 @@ def test_rate_limit_gives_up_after_retries(monkeypatch):
     monkeypatch.setattr(litellm, "completion", always)
     with pytest.raises(litellm.RateLimitError):
         LiteLLMClient("m", retries=2, sleep=lambda s: None).complete([], [])
+
+
+def test_rejected_tool_call_is_retried_with_the_error(monkeypatch):
+    seen = []
+
+    def picky(**kw):
+        seen.append(kw["messages"])
+        if len(seen) == 1:
+            raise litellm.BadRequestError("Tool call validation failed: /line_start expected string, got number", "m", "groq")
+        return resp(calls=[("read_file", '{"path": "a.py"}')])
+    monkeypatch.setattr(litellm, "completion", picky)
+    out = LiteLLMClient("m").complete([{"role": "user", "content": "hi"}], [{"type": "function"}])
+    assert out["tool_calls"][0]["name"] == "read_file"
+    assert "was rejected" in seen[1][-1]["content"] and len(seen[0]) == 1      # caller's list untouched
+
+
+def test_other_bad_requests_still_fail(monkeypatch):
+    def bad(**kw):
+        raise litellm.BadRequestError("context length exceeded", "m", "groq")
+    monkeypatch.setattr(litellm, "completion", bad)
+    with pytest.raises(litellm.BadRequestError):
+        LiteLLMClient("m").complete([], [])

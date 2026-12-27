@@ -2,7 +2,7 @@
 
 **Claude Code, Cursor, Codex. The loop is a few lines. Everything around it is the product.**
 
-A working coding agent in under 500 lines of Python. Point it at a repo with a failing test: it reads the code,
+A working coding agent in about 500 lines of Python. Point it at a repo with a failing test: it reads the code,
 edits files, asks before running commands, checks the tests itself and can rewind every change.
 Each feature you see in the big coding tools is here in its simplest readable form.
 

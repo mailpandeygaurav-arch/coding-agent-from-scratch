@@ -87,11 +87,18 @@ class LiteLLMClient:
         import litellm
 
         litellm.suppress_debug_info = True
+        msgs = messages
         for attempt in range(self.retries + 1):
             try:
-                r = litellm.completion(model=self.model, messages=messages, tools=tools or None, temperature=0,
+                r = litellm.completion(model=self.model, messages=msgs, tools=tools or None, temperature=0,
                                        timeout=self.timeout, **({"tool_choice": "auto"} if tools else {}))
                 break
+            except litellm.BadRequestError as e:          # provider rejected the tool call: tell the model, try again
+                if "tool call validation failed" not in str(e).lower() or attempt == self.retries:
+                    raise
+                print("  .. provider rejected the tool call arguments, asking the model to fix them")
+                msgs = messages + [{"role": "user", "content": "Your last tool call was rejected: "
+                                    f"{str(e)[-300:]}\nCall the tool again with arguments that match its schema."}]
             except litellm.RateLimitError as e:          # free tiers cap tokens per minute: wait, then retry
                 if attempt == self.retries:
                     raise
