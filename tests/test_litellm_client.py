@@ -75,3 +75,15 @@ def test_other_bad_requests_still_fail(monkeypatch):
     monkeypatch.setattr(litellm, "completion", bad)
     with pytest.raises(litellm.BadRequestError):
         LiteLLMClient("m").complete([], [])
+
+
+def test_unparseable_reply_is_retried(monkeypatch):
+    n = []
+
+    def flaky(**kw):
+        n.append(1)
+        if len(n) == 1:
+            raise litellm.BadRequestError("Parsing failed. See 'failed_generation' for more details.", "m", "groq")
+        return resp(content="fixed")
+    monkeypatch.setattr(litellm, "completion", flaky)
+    assert LiteLLMClient("m").complete([], [])["content"] == "fixed" and len(n) == 2

@@ -17,6 +17,9 @@ PRICES = {  # USD per 1M tokens (input, output). Unknown models count as 0.
 }
 
 
+RETRYABLE = ("tool call validation failed", "failed_generation", "parsing failed")
+
+
 def cost(model: str, usage: tuple[int, int]) -> float:
     pin, pout = PRICES.get(model, (0, 0))
     return (usage[0] * pin + usage[1] * pout) / 1_000_000
@@ -93,12 +96,13 @@ class LiteLLMClient:
                 r = litellm.completion(model=self.model, messages=msgs, tools=tools or None, temperature=0,
                                        timeout=self.timeout, **({"tool_choice": "auto"} if tools else {}))
                 break
-            except litellm.BadRequestError as e:          # provider rejected the tool call: tell the model, try again
-                if "tool call validation failed" not in str(e).lower() or attempt == self.retries:
+            except litellm.BadRequestError as e:          # provider could not use the reply: tell the model, try again
+                err = str(e).lower()
+                if not any(k in err for k in RETRYABLE) or attempt == self.retries:
                     raise
-                print("  .. provider rejected the tool call arguments, asking the model to fix them")
-                msgs = messages + [{"role": "user", "content": "Your last tool call was rejected: "
-                                    f"{str(e)[-300:]}\nCall the tool again with arguments that match its schema."}]
+                print(f"  .. provider rejected the model's reply ({'parse error' if 'pars' in err else 'bad tool arguments'}), retrying")
+                msgs = messages + [{"role": "user", "content": "Your last reply was rejected by the API: "
+                                    f"{str(e)[-300:]}\nReply again: one valid tool call that matches its schema, or a plain answer."}]
             except litellm.RateLimitError as e:          # free tiers cap tokens per minute: wait, then retry
                 if attempt == self.retries:
                     raise
